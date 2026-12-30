@@ -5,10 +5,11 @@
 {% block katex %}{% include "includes/_katex_assets.html" %}{% endblock %}
 {% block main_container_class %}container resource-page-shell{% endblock %}
 
-{% block title %}{{ resource.title }} | Recurso para Clases Particulares | ProfeOnline{% endblock %}
-{% block meta_description %}{% if resource.description %}{{ resource.description }}{% else %}Recurso educativo para clases particulares online y apoyo escolar, organizado por asignatura, tema y nivel en ProfeOnline.{% endif %}{% endblock %}
-{% block og_title %}{{ resource.title }} | ProfeOnline{% endblock %}
-{% block og_description %}{% if resource.description %}{{ resource.description }}{% else %}Recurso educativo para clases particulares online y apoyo escolar, organizado por asignatura, tema y nivel en ProfeOnline.{% endif %}{% endblock %}
+{% block title %}{{ seo_title }}{% endblock %}
+{% block meta_description %}{{ seo_description }}{% endblock %}
+{% block og_title %}{{ seo_title }}{% endblock %}
+{% block og_description %}{{ seo_description }}{% endblock %}
+{% block robots %}{% if resource.is_published %}index,follow{% else %}noindex,nofollow{% endif %}{% endblock %}
 {% block structured_data %}
 {% for schema in structured_data_json_list %}
 <script type="application/ld+json" nonce="{{ csp_nonce }}">
@@ -51,9 +52,9 @@
                 {% endif %}
             {% endfor %}
         </div>
+        {% include "includes/content_attribution.html" %}
     </header>
 
-    {% if user.is_authenticated %}
         {% if youtube_id %}
             <div class="video-container">
                 <iframe src="https://www.youtube-nocookie.com/embed/{{ youtube_id }}?enablejsapi=1" referrerpolicy="strict-origin-when-cross-origin" title="Reproductor de video de YouTube: {{ resource.title }}" loading="lazy" allowfullscreen></iframe>
@@ -67,7 +68,7 @@
             </div>
         {% endif %}
 
-        {% if resource.file %}
+        {% if resource.file and user.is_authenticated %}
             <div class="resource-view__material">
                 <div class="resource-view__material-text">
                     <p class="resource-view__material-kicker">Material de apoyo</p>
@@ -81,7 +82,7 @@
             <div class="resource-view__content" data-resource-content>
                 {{ resource.content|markdown }}
             </div>
-            {% if resource.reading_checkpoints %}
+            {% if user.is_authenticated and resource.reading_checkpoints %}
                 {{ resource.reading_checkpoints|json_script:"resource-reading-checkpoints" }}
             {% endif %}
         {% elif not youtube_id %}
@@ -103,7 +104,21 @@
             </section>
         {% endif %}
 
-        {% include "includes/quiz_section.html" %}
+        {% if user.is_authenticated %}
+            {% include "includes/quiz_section.html" %}
+        {% else %}
+            <section class="resource-access-panel" aria-labelledby="resource-access-title">
+                <div class="resource-access-panel__content">
+                    <p class="page-hero__kicker resource-access-panel__kicker">Cuenta gratuita</p>
+                    <h2 id="resource-access-title">Practica y registra tu progreso</h2>
+                    <p class="page-hero__text resource-access-panel__text">Crea una cuenta o inicia sesión para acceder a las actividades de práctica, evaluaciones y seguimiento de tu aprendizaje.</p>
+                </div>
+                <div class="resource-access-panel__actions">
+                    <a class="btn btn-primary" href="{% url 'register' %}?next={{ request.get_full_path|urlencode }}">Crear cuenta gratis</a>
+                    <a class="btn btn-secondary" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Iniciar sesión</a>
+                </div>
+            </section>
+        {% endif %}
 
         {% if previous_resource or next_resource %}
             <nav class="resource-navigation" aria-label="Navegación de recurso dentro del tema">
@@ -121,22 +136,6 @@
                 {% endif %}
             </nav>
         {% endif %}
-    {% else %}
-        <section class="resource-access-panel" aria-labelledby="resource-access-title">
-            <div class="resource-access-panel__content">
-                <p class="page-hero__kicker resource-access-panel__kicker">Acceso gratuito</p>
-                <h2 id="resource-access-title">Inicia sesi&oacute;n para continuar</h2>
-                <p class="page-hero__text resource-access-panel__text">
-                    Para ver videos y el contenido completo de este recurso, debes iniciar sesi&oacute;n o crear una cuenta gratuita.
-                </p>
-            </div>
-            <div class="resource-access-panel__actions">
-                <a class="btn btn-primary" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Iniciar sesi&oacute;n</a>
-                <a class="btn btn-secondary" href="{% url 'register' %}?next={{ request.get_full_path|urlencode }}">Crear cuenta</a>
-            </div>
-        </section>
-    {% endif %}
-
     {% if related_node %}
         <section class="cross-link-card">
             <p class="cross-link-card__label">Ver guía interactiva</p>

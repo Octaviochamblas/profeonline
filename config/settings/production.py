@@ -60,8 +60,7 @@ CANONICAL_BASE_URL = os.environ.get("CANONICAL_BASE_URL", "https://www.profeonli
 
 # Error Monitoring (Sentry)
 # Solo se activa si SENTRY_DSN está definido. Sin la variable no hace nada
-# (no rompe el arranque ni envía datos). La integración con Django se
-# autodetecta en sentry-sdk 2.x.
+# (no rompe el arranque ni envía datos). La integración con Django se autodetecta.
 SENTRY_DSN = os.environ.get("SENTRY_DSN")
 if SENTRY_DSN:
     import sentry_sdk
@@ -69,8 +68,22 @@ if SENTRY_DSN:
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         environment=os.environ.get("SENTRY_ENVIRONMENT", "production"),
-        # No enviar datos personales de usuarios (alumnos, posibles menores).
-        send_default_pii=False,
+        # Sentry 3.x reemplaza send_default_pii por controles explícitos.
+        # Excluir datos de alumnos, credenciales y contenido académico privado.
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "http_headers": {"request": {"mode": "off"}},
+            "cookies": {"mode": "off"},
+            "url_query_params": {"mode": "off"},
+            "stack_frame_variables": False,
+            "frame_context_lines": 0,
+            "graphql": {"document": False, "variables": False},
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+            "database_query_data": False,
+            "queues": False,
+        },
         # Solo captura de errores; performance tracing desactivado por defecto.
         traces_sample_rate=float(os.environ.get("SENTRY_TRACES_SAMPLE_RATE", "0")),
     )

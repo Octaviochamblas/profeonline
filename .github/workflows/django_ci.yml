@@ -48,6 +48,9 @@ jobs:
         # Dummy URL: solo se parsea, no se conecta. DATABASE_URL es obligatorio
         # en producción desde que se eliminó el fallback a SQLite.
         DATABASE_URL: "postgres://user:pass@localhost:5432/ci_dummy"
+        # DSN de prueba local para validar la inicialización real de Sentry 3.x.
+        SENTRY_DSN: "http://00000000000000000000000000000000@127.0.0.1:9/1"
+        SENTRY_TRACES_SAMPLE_RATE: "0"
       run: |
         python manage.py check --deploy --fail-level ERROR --settings=config.settings.production
 
@@ -72,8 +75,18 @@ jobs:
       - name: Audit Dependencies (pip-audit)
         run: |
           python -m pip install pip-audit
-          # Para aceptar un riesgo concreto sin fix: pip-audit -r requirements.txt --ignore-vuln <ID>
-          pip-audit -r requirements.txt --desc
+          # CVE-2026-137940: no hay release corregido para Pillow 13.0.0.
+          # La aplicación admite PNG/JPEG/WebP y no usa evaluación ImageMath.
+          # La excepción desaparece automáticamente al cambiar el pin de Pillow.
+          if grep -Fxq 'Pillow==13.0.0' requirements.txt; then
+            if git grep -n -w ImageMath -- '*.py'; then
+              echo 'La excepción de Pillow requiere que ImageMath no se utilice.'
+              exit 1
+            fi
+            pip-audit -r requirements.txt --desc --ignore-vuln CVE-2026-137940
+          else
+            pip-audit -r requirements.txt --desc
+          fi
 
   # Lint (ruff) en modo REPORTE: no bloquea el merge todavía. Ver ruff.toml.
   lint:

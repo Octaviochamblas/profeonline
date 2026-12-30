@@ -31,6 +31,7 @@ from PIL import Image
 
 from apps.content.models import PublicationItem, Resource
 from apps.content.services.editorial_asset_service import (
+    ALLOWED_IMAGE_FORMATS,
     CONCEPT_WEBP_QUALITY,
     INFOGRAPHIC_WEBP_QUALITY,
     MAX_WEB_IMAGE_SIZE,
@@ -144,7 +145,7 @@ def _download_legacy_source(resource: Resource, kind: str):
     if obj is None:
         return None
     body = obj["Body"].read()
-    with Image.open(BytesIO(body)) as opened:
+    with Image.open(BytesIO(body), formats=ALLOWED_IMAGE_FORMATS) as opened:
         original_format = opened.format
         original_size = opened.size
     return {
@@ -168,7 +169,7 @@ def _inspect(resource: Resource, kind: str) -> dict | None:
     payload, content_type, extension = _optimized_image_payload(
         uploaded_file, quality=ASSET_KINDS[kind]["quality"]
     )
-    with Image.open(BytesIO(payload)) as optimized:
+    with Image.open(BytesIO(payload), formats=("WEBP",)) as optimized:
         new_size = optimized.size
     original_bytes = len(source["bytes"])
     new_bytes = len(payload)
@@ -391,7 +392,7 @@ class Command(BaseCommand):
                     problems.append(f"{kind}: archivo vacío")
                 if obj.get("ContentType") != "image/webp":
                     problems.append(f"{kind}: Content-Type != image/webp")
-                with Image.open(BytesIO(body)) as image:
+                with Image.open(BytesIO(body), formats=ALLOWED_IMAGE_FORMATS) as image:
                     if image.width > MAX_WEB_IMAGE_SIZE[0] or image.height > MAX_WEB_IMAGE_SIZE[1]:
                         problems.append(f"{kind}: excede dimensiones máximas")
                 original_bytes = entry["inspected"].get(kind, {}).get("original_bytes")

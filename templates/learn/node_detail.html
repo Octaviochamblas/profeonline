@@ -613,7 +613,10 @@
 </style>
 {% endblock %}
 
-{% block meta_description %}{% if content and content.objetivo %}{{ content.objetivo|truncatechars:155 }}{% else %}Recurso educativo: {{ node.name }}{% endif %}{% endblock %}
+{% block meta_description %}{{ seo_description }}{% endblock %}
+{% block og_title %}{{ node.name }} | ProfeOnline{% endblock %}
+{% block og_description %}{{ seo_description }}{% endblock %}
+{% block structured_data %}{% include "includes/structured_data.html" %}{% endblock %}
 {% block robots %}{% if noindex %}noindex,nofollow{% else %}index,follow{% endif %}{% endblock %}
 
 {% block content %}
@@ -654,6 +657,7 @@
         </div>
     </header>
 
+    {% if content and not noindex %}{% include "includes/content_attribution.html" %}{% endif %}
     {% include "learn/_prereqs.html" %}
 
     {% if not content %}

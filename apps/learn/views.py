@@ -3,7 +3,7 @@ import re
 
 from django.db.models import Prefetch
 from django.http import Http404
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from apps.content.models import (
@@ -13,6 +13,12 @@ from apps.content.models import (
     NodePrerequisite,
 )
 from apps.content.services.node_checkpoint_service import correct_choice_text
+from apps.content.views._seo import (
+    breadcrumb_schema,
+    canonical_url,
+    node_article_schema,
+    seo_description,
+)
 
 
 def _youtube_id(url):
@@ -100,12 +106,25 @@ def node_view(request, **kwargs):
         raise Http404
 
     chain = _ancestor_chain(node)
+    if not request.user.is_staff and any(not item.is_published for item in chain):
+        raise Http404
+    target_path = node.get_absolute_url()
+    if request.path != target_path:
+        query = request.GET.urlencode()
+        return redirect(target_path + (f"?{query}" if query else ""), permanent=True)
     breadcrumbs = _build_breadcrumbs(chain)
 
     prerequisites = _build_prerequisites(node)
     if node.is_leaf:
         return _recurso_view(request, node, breadcrumbs, prerequisites)
     return _list_view(request, node, chain, breadcrumbs, prerequisites)
+
+
+def _node_breadcrumb_schema(request, breadcrumbs):
+    return breadcrumb_schema([
+        {"label": crumb["label"], "url": canonical_url(request, crumb["url"] or request.path)}
+        for crumb in breadcrumbs
+    ])
 
 
 def _related_items(node, user):
@@ -137,7 +156,8 @@ def _list_view(request, node, chain, breadcrumbs, prerequisites):
             "children": children,
             "breadcrumbs": breadcrumbs,
             "prerequisites": prerequisites,
-            "noindex": not node.is_published,
+            "noindex": not all(item.is_published for item in chain),
+            "structured_data_json_list": [_node_breadcrumb_schema(request, breadcrumbs)] if all(item.is_published for item in chain) else [],
             "related_items": _related_items(node, request.user),
         },
     )
@@ -229,7 +249,10 @@ def _recurso_view(request, node, breadcrumbs, prerequisites):
     from apps.content.services.node_assessment_service import get_node_mastery
 
     content = getattr(node, "content", None)
-    noindex = not node.is_published or content is None or content.is_draft
+    noindex = not all(item.is_published for item in node.ancestors_chain) or content is None or content.is_draft
+    structured_data = [] if noindex else [
+        _node_breadcrumb_schema(request, breadcrumbs), node_article_schema(node, content, request),
+    ]
     checkpoint_after_formal = _checkpoint_context(content, "after_explicacion_formal")
     checkpoint_after_ejemplo = _checkpoint_context(content, "after_ejemplo_guiado")
     vf_items = _true_false_items(content)
@@ -275,6 +298,11 @@ def _recurso_view(request, node, breadcrumbs, prerequisites):
             "prerequisites": prerequisites,
             "breadcrumbs": breadcrumbs,
             "noindex": noindex,
+            "structured_data_json_list": structured_data,
+            "seo_description": seo_description(
+                (content.objetivo or content.resumen_inicial or content.introduccion) if content else "",
+                f"Aprende {node.name} con guías y ejercicios de ProfeOnline.",
+            ),
             "mastery": get_node_mastery(request.user, node),
             "related_items": _related_items(node, request.user),
             "previous_node": previous_node,

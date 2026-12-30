@@ -1,18 +1,26 @@
 import logging
 import re
+
 from django.http import Http404, StreamingHttpResponse
 from django.views.decorators.http import require_GET
 from django.views.generic import DetailView
 
-from apps.content.models import Resource, ResourceView, Question
-from apps.content.services.evaluation_service import get_resource_mastery
-from apps.content.services.progress_service import get_resource_progress
-from apps.content.views._seo import article_schema, breadcrumb_schema, build_breadcrumbs
+from apps.content.models import Question, Resource, ResourceView
 from apps.content.services.editorial_asset_service import (
     get_concept_image_object,
     get_infographic_object,
 )
-
+from apps.content.services.evaluation_service import get_resource_mastery
+from apps.content.services.progress_service import get_resource_progress
+from apps.content.views._seo import (
+    article_schema,
+    breadcrumb_schema,
+    build_breadcrumbs,
+    canonical_url,
+    resource_seo_title,
+    seo_description,
+    video_schema,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +113,8 @@ class ResourceDetailView(DetailView):
         context = super().get_context_data(**kwargs)
         resource = self.object
         context["youtube_id"] = get_youtube_id(resource.video_url)
+        context["seo_title"] = resource_seo_title(resource.title)
+        context["seo_description"] = seo_description(resource.description, f"Estudia {resource.title} en ProfeOnline con recursos educativos gratuitos.")
         breadcrumb_items = []
         subject = resource.subject
         topic = resource.topic
@@ -180,14 +190,19 @@ class ResourceDetailView(DetailView):
                 topic=topic, status="publicada", visibility="publica", resources=resource
             ).first()
 
-        context["structured_data_json_list"] = [
-            breadcrumb_schema(breadcrumbs),
-            article_schema(
-                resource,
-                self.request.build_absolute_uri(self.request.path),
-                resource.subject.name if resource.subject else None,
-            ),
-        ]
+        if resource.is_published:
+            page_url = canonical_url(self.request)
+            context["structured_data_json_list"] = [breadcrumb_schema([
+                *breadcrumbs[:-1], {"label": resource.title, "url": page_url},
+            ])]
+            if resource.content:
+                context["structured_data_json_list"].append(article_schema(
+                    resource, page_url,
+                    resource.subject.name if resource.subject else None,
+                    canonical_url(self.request, "/").rstrip("/"),
+                ))
+            if context["youtube_id"]:
+                context["structured_data_json_list"].append(video_schema(resource, context["youtube_id"], page_url))
 
         # Enlace cruzado a Sistema B (KnowledgeNode): el vínculo directo del
         # recurso tiene prioridad; si no existe, se hereda el del Tema.

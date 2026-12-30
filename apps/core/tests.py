@@ -10,7 +10,7 @@ from django.core.management import call_command, CommandError
 from django.test import TestCase, override_settings, Client
 from django.urls import reverse
 
-from apps.content.models import Level, Resource, Subject
+from apps.content.models import KnowledgeNode, Level, NodeContent, Resource, Subject
 
 
 class SeoTechnicalViewTests(TestCase):
@@ -100,6 +100,60 @@ class SeoTechnicalViewTests(TestCase):
         self.assertNotContains(response, self.inactive_subject.slug)
         self.assertNotContains(response, self.inactive_level.slug)
         self.assertNotContains(response, self.inactive_resource.slug)
+
+    def test_sitemap_lists_published_nodes_and_tutoring_pages(self):
+        root = KnowledgeNode.objects.create(semantic_id="MAT", code="MAT", name="Matemáticas", subject_abbr="MAT", node_type="asignatura", is_published=True)
+        parent = root
+        for index, node_type in enumerate(("eje", "bloque", "tema"), 1):
+            parent = KnowledgeNode.objects.create(semantic_id=f"MAT.TEST{index}", code=str(index), name=f"Grupo {index}", subject_abbr="MAT", node_type=node_type, parent=parent, is_published=True)
+        published = KnowledgeNode.objects.create(semantic_id="MAT.PUBLIC", code="4", name="Nodo público", subject_abbr="MAT", node_type="recurso", parent=parent, is_published=True)
+        draft = KnowledgeNode.objects.create(semantic_id="MAT.DRAFT", code="5", name="Nodo borrador", subject_abbr="MAT", node_type="recurso", parent=parent, is_published=True)
+        NodeContent.objects.create(node=published, objetivo="Contenido educativo", estado="publicado")
+        NodeContent.objects.create(node=draft, estado="borrador")
+        response = self.client.get(reverse("core:sitemap"))
+        self.assertContains(response, f"http://testserver{published.get_absolute_url()}")
+        self.assertContains(response, "<lastmod>")
+        self.assertNotContains(response, draft.get_absolute_url())
+        self.assertContains(response, "http://testserver/aprender/")
+        self.assertContains(response, "http://testserver/clases-particulares/matematica/")
+        detail = self.client.get(published.get_absolute_url())
+        self.assertContains(detail, "LearningResource")
+        self.assertContains(detail, "BreadcrumbList")
+        self.assertContains(detail, "Contenido educativo")
+        alias = self.client.get(f"/aprender/{published.slug}/")
+        self.assertRedirects(alias, published.get_absolute_url(), status_code=301)
+        self.assertContains(self.client.get(draft.get_absolute_url()), 'name="robots" content="noindex,nofollow"')
+
+    def test_tutoring_pages_have_specific_visible_content_and_schema(self):
+        for slug in ("matematica", "fisica", "quimica", "paes", "universitaria"):
+            with self.subTest(slug=slug):
+                response = self.client.get(reverse("core:tutoring", args=[slug]))
+                self.assertContains(response, '"@type": "Service"')
+                self.assertContains(response, "Octavio Chamblas Navarrete")
+                self.assertContains(response, 'name="robots" content="index,follow"')
+        self.assertEqual(self.client.get(reverse("core:tutoring", args=["desconocida"])).status_code, 404)
+
+    def test_llms_index_points_to_public_content(self):
+        response = self.client.get(reverse("core:llms"))
+        self.assertContains(response, "http://testserver/aprender/")
+        self.assertContains(response, "http://testserver/clases-particulares/paes/")
+        self.assertNotContains(response, "/admin/")
+
+    def test_resource_lastmod_changes_with_public_content_only(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        old = timezone.now() - timedelta(days=3)
+        Resource.objects.filter(pk=self.resource.pk).update(content_updated_at=old)
+        self.resource.refresh_from_db()
+        self.resource.save(update_fields=["order"])
+        self.resource.refresh_from_db()
+        self.assertEqual(self.resource.content_updated_at, old)
+        self.resource.content = "Guía actualizada"
+        self.resource.save(update_fields=["content"])
+        self.resource.refresh_from_db()
+        self.assertGreater(self.resource.content_updated_at, old)
+        self.assertContains(self.client.get(reverse("core:sitemap")), f"<lastmod>{self.resource.content_updated_at.date().isoformat()}</lastmod>")
 
     def test_static_pages_render_correctly(self):
         terminos_res = self.client.get(reverse("core:terminos"))
@@ -386,7 +440,7 @@ class ContentSecurityPolicyTests(TestCase):
 
 
 class MarkdownSecurityFilterTests(TestCase):
-    def test_markdown_filter_escapes_dangerous_html(self):
+    def test_markdown_filter_removes_dangerous_html_and_keeps_code_examples(self):
         from django.template import Template, Context
 
         # Test case: normal markdown formatting works
@@ -394,15 +448,20 @@ class MarkdownSecurityFilterTests(TestCase):
         rendered = template_to_test.render(Context({"content": "This is **bold** text."}))
         self.assertIn("<strong>bold</strong>", rendered)
 
-        # Test case: raw <script> tag is escaped
+        # Raw executable markup and its contents are removed.
         rendered = template_to_test.render(Context({"content": "Hello <script>alert(1)</script> World"}))
         self.assertNotIn("<script>", rendered)
-        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+        self.assertNotIn("alert(1)", rendered)
+        self.assertIn("Hello", rendered)
+        self.assertIn("World", rendered)
 
-        # Test case: raw <iframe> is escaped
+        # An iframe from raw input cannot result in a remote embed.
         rendered = template_to_test.render(Context({"content": '<iframe src="http://malicious.com"></iframe>'}))
         self.assertNotIn("<iframe", rendered)
-        self.assertIn("&lt;iframe src=\"http://malicious.com\"&gt;&lt;/iframe&gt;", rendered)
+        self.assertNotIn("malicious.com", rendered)
+
+        rendered = template_to_test.render(Context({"content": "`<script>alert(1)</script>`"}))
+        self.assertIn("<code>&lt;script&gt;alert(1)&lt;/script&gt;</code>", rendered)
 
     def test_markdown_filter_neutralizes_javascript_links(self):
         from django.template import Template, Context
@@ -466,6 +525,32 @@ class MarkdownSecurityFilterTests(TestCase):
         self.assertIn(r"$$x^2$$", rendered)
         self.assertIn(r"$y^2$", rendered)
         self.assertIn(r"\[z^2\]", rendered)
+
+    def test_markdown_filter_preserves_math_inequalities_as_text(self):
+        from apps.core.templatetags.markdown_tags import markdown_filter
+
+        rendered = markdown_filter(r"Si $a<b$ y $c>d$, entonces $\frac{a}{b}$.")
+        self.assertIn("$a&lt;b$", rendered)
+        self.assertIn("$c&gt;d$", rendered)
+        self.assertIn(r"$\frac{a}{b}$", rendered)
+
+    def test_math_placeholder_cannot_restore_executable_html(self):
+        from apps.core.templatetags.markdown_tags import markdown_filter
+
+        rendered = markdown_filter('$<script>alert(1)</script>$')
+        self.assertNotIn("<script>", rendered)
+        self.assertIn("$&lt;script&gt;alert(1)&lt;/script&gt;$", rendered)
+        rendered = markdown_filter('<img src="/static/image.png" alt=\'$" onerror="alert(1)$\'>')
+        self.assertNotIn(' onerror="', rendered)
+        self.assertIn('src="/static/image.png"', rendered)
+
+    def test_markdown_rejects_disallowed_url_protocols_and_events(self):
+        from apps.core.templatetags.markdown_tags import markdown_filter
+
+        rendered = markdown_filter('<a href="jav&#x61;script:alert(1)">x</a><img src="data:text/html,bad" onload="alert(1)">')
+        self.assertNotIn("javascript:", rendered)
+        self.assertNotIn("data:text/html", rendered)
+        self.assertNotIn("onload=", rendered)
 
     def test_markdown_filter_keeps_headings_around_math(self):
         from django.template import Template, Context
