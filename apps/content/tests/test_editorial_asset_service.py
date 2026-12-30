@@ -2,15 +2,16 @@ from io import BytesIO
 from random import Random
 from unittest import mock
 
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from PIL import Image
 
 from apps.content.models import Resource
 from apps.content.services.editorial_asset_service import (
-    BucketConfig,
     INFOGRAPHIC_WEBP_QUALITY,
     MAX_WEB_IMAGE_SIZE,
+    BucketConfig,
     _optimized_image_payload,
     upload_concept_image,
     upload_infographic,
@@ -33,6 +34,18 @@ def _image_file(
 
 
 class EditorialAssetOptimizationTests(TestCase):
+    @mock.patch("apps.content.services.editorial_asset_service.Image.open", wraps=Image.open)
+    def test_decoder_is_limited_to_supported_raster_formats(self, image_open):
+        _optimized_image_payload(_image_file(), quality=INFOGRAPHIC_WEBP_QUALITY)
+        self.assertEqual(image_open.call_args.kwargs["formats"], ("PNG", "JPEG", "WEBP"))
+
+    def test_tiff_disguised_as_png_is_rejected(self):
+        output = BytesIO()
+        Image.new("RGB", (16, 16)).save(output, format="TIFF")
+        source = SimpleUploadedFile("source.png", output.getvalue(), content_type="image/png")
+        with self.assertRaises(ValidationError):
+            _optimized_image_payload(source, quality=INFOGRAPHIC_WEBP_QUALITY)
+
     def test_png_is_compressed_to_webp(self):
         size = (640, 480)
         source = _image_file(

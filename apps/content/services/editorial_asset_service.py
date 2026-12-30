@@ -13,7 +13,6 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-
 MAX_INFOGRAPHIC_BYTES = 8 * 1024 * 1024
 MAX_WEB_IMAGE_SIZE = (1920, 2400)
 INFOGRAPHIC_WEBP_QUALITY = 95
@@ -23,6 +22,7 @@ ALLOWED_IMAGES = {
     "image/jpeg": ".jpg",
     "image/webp": ".webp",
 }
+ALLOWED_IMAGE_FORMATS = ("PNG", "JPEG", "WEBP")
 
 
 @dataclass(frozen=True)
@@ -103,7 +103,7 @@ def _optimized_image_payload(
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(BytesIO(source)) as opened:
+            with Image.open(BytesIO(source), formats=ALLOWED_IMAGE_FORMATS) as opened:
                 image = ImageOps.exif_transpose(opened)
                 image.load()
     except (

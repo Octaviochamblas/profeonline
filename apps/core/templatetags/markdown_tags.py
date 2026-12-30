@@ -2,11 +2,11 @@ import json as _json
 import re
 import uuid
 
+import markdown as md
+import nh3
 from django import template
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
-import bleach
-import markdown as md
 
 register = template.Library()
 
@@ -30,7 +30,7 @@ def format_steps(value):
     html = escape(text).replace("\n", "<br>")
     return mark_safe(html)
 
-ALLOWED_TAGS = [
+ALLOWED_TAGS = {
     "a",
     "blockquote",
     "br",
@@ -53,16 +53,24 @@ ALLOWED_TAGS = [
     "thead",
     "tr",
     "ul",
-]
-
-ALLOWED_ATTRIBUTES = {
-    "a": ["href", "title"],
-    "img": ["src", "alt", "title", "width", "height"],
-    "td": ["align"],
-    "th": ["align"],
 }
 
-ALLOWED_PROTOCOLS = ["http", "https", "mailto"]
+ALLOWED_ATTRIBUTES = {
+    "a": {"href", "title"},
+    "img": {"src", "alt", "title", "width", "height"},
+    "td": {"align"},
+    "th": {"align"},
+}
+
+ALLOWED_PROTOCOLS = {"http", "https", "mailto"}
+
+_MARKDOWN_SANITIZER = nh3.Cleaner(
+    tags=ALLOWED_TAGS,
+    attributes=ALLOWED_ATTRIBUTES,
+    url_schemes=ALLOWED_PROTOCOLS,
+    clean_content_tags={"script", "style", "iframe", "object", "embed", "svg", "math", "template"},
+    link_rel=None,
+)
 
 
 @register.filter(name="to_json")
@@ -149,17 +157,11 @@ def markdown_filter(value):
     html = md.markdown(protected, extensions=["fenced_code", "tables", "nl2br"])
 
     for i, span in enumerate(math_spans):
-        html = html.replace(f"{nonce}MATH{i}X", span)
+        # Las fórmulas son texto para KaTeX; escapar antes de sanear también
+        # protege marcadores que aparezcan dentro de atributos HTML.
+        html = html.replace(f"{nonce}MATH{i}X", escape(span))
 
-    clean_html = bleach.clean(
-        html,
-        tags=ALLOWED_TAGS,
-        attributes=ALLOWED_ATTRIBUTES,
-        protocols=ALLOWED_PROTOCOLS,
-        strip=False,
-    )
-
-    return mark_safe(clean_html)
+    return mark_safe(_MARKDOWN_SANITIZER.clean(html))
 
 
 @register.filter(name="markdown_inline")

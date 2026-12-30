@@ -440,7 +440,7 @@ class ContentSecurityPolicyTests(TestCase):
 
 
 class MarkdownSecurityFilterTests(TestCase):
-    def test_markdown_filter_escapes_dangerous_html(self):
+    def test_markdown_filter_removes_dangerous_html_and_keeps_code_examples(self):
         from django.template import Template, Context
 
         # Test case: normal markdown formatting works
@@ -448,15 +448,20 @@ class MarkdownSecurityFilterTests(TestCase):
         rendered = template_to_test.render(Context({"content": "This is **bold** text."}))
         self.assertIn("<strong>bold</strong>", rendered)
 
-        # Test case: raw <script> tag is escaped
+        # Raw executable markup and its contents are removed.
         rendered = template_to_test.render(Context({"content": "Hello <script>alert(1)</script> World"}))
         self.assertNotIn("<script>", rendered)
-        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+        self.assertNotIn("alert(1)", rendered)
+        self.assertIn("Hello", rendered)
+        self.assertIn("World", rendered)
 
-        # Test case: raw <iframe> is escaped
+        # An iframe from raw input cannot result in a remote embed.
         rendered = template_to_test.render(Context({"content": '<iframe src="http://malicious.com"></iframe>'}))
         self.assertNotIn("<iframe", rendered)
-        self.assertIn("&lt;iframe src=\"http://malicious.com\"&gt;&lt;/iframe&gt;", rendered)
+        self.assertNotIn("malicious.com", rendered)
+
+        rendered = template_to_test.render(Context({"content": "`<script>alert(1)</script>`"}))
+        self.assertIn("<code>&lt;script&gt;alert(1)&lt;/script&gt;</code>", rendered)
 
     def test_markdown_filter_neutralizes_javascript_links(self):
         from django.template import Template, Context
@@ -520,6 +525,32 @@ class MarkdownSecurityFilterTests(TestCase):
         self.assertIn(r"$$x^2$$", rendered)
         self.assertIn(r"$y^2$", rendered)
         self.assertIn(r"\[z^2\]", rendered)
+
+    def test_markdown_filter_preserves_math_inequalities_as_text(self):
+        from apps.core.templatetags.markdown_tags import markdown_filter
+
+        rendered = markdown_filter(r"Si $a<b$ y $c>d$, entonces $\frac{a}{b}$.")
+        self.assertIn("$a&lt;b$", rendered)
+        self.assertIn("$c&gt;d$", rendered)
+        self.assertIn(r"$\frac{a}{b}$", rendered)
+
+    def test_math_placeholder_cannot_restore_executable_html(self):
+        from apps.core.templatetags.markdown_tags import markdown_filter
+
+        rendered = markdown_filter('$<script>alert(1)</script>$')
+        self.assertNotIn("<script>", rendered)
+        self.assertIn("$&lt;script&gt;alert(1)&lt;/script&gt;$", rendered)
+        rendered = markdown_filter('<img src="/static/image.png" alt=\'$" onerror="alert(1)$\'>')
+        self.assertNotIn(' onerror="', rendered)
+        self.assertIn('src="/static/image.png"', rendered)
+
+    def test_markdown_rejects_disallowed_url_protocols_and_events(self):
+        from apps.core.templatetags.markdown_tags import markdown_filter
+
+        rendered = markdown_filter('<a href="jav&#x61;script:alert(1)">x</a><img src="data:text/html,bad" onload="alert(1)">')
+        self.assertNotIn("javascript:", rendered)
+        self.assertNotIn("data:text/html", rendered)
+        self.assertNotIn("onload=", rendered)
 
     def test_markdown_filter_keeps_headings_around_math(self):
         from django.template import Template, Context
