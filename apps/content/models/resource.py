@@ -1,10 +1,11 @@
 import mimetypes
 from copy import deepcopy
-from django.db import models
-from django.utils.text import slugify
-from django.core.validators import FileExtensionValidator
+
 from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
+from django.db import models
 from django.utils import timezone
+from django.utils.text import slugify
 
 
 def validate_file_mime(value):

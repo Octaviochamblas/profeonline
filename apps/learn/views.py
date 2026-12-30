@@ -13,7 +13,12 @@ from apps.content.models import (
     NodePrerequisite,
 )
 from apps.content.services.node_checkpoint_service import correct_choice_text
-from apps.content.views._seo import breadcrumb_schema, canonical_url, node_article_schema, seo_description
+from apps.content.views._seo import (
+    breadcrumb_schema,
+    canonical_url,
+    node_article_schema,
+    seo_description,
+)
 
 
 def _youtube_id(url):

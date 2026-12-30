@@ -1,9 +1,8 @@
 from django.http import Http404
 from django.shortcuts import render
 
-from apps.content.models import Area, Level, Subject
+from apps.content.models import Subject
 from apps.content.views._seo import canonical_url, publisher_schema, schema_json
-
 
 TUTORING_SERVICES = {
     "matematica": {

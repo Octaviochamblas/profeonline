@@ -1,21 +1,26 @@
 import logging
 import re
+
 from django.http import Http404, StreamingHttpResponse
 from django.views.decorators.http import require_GET
 from django.views.generic import DetailView
 
-from apps.content.models import Resource, ResourceView, Question
-from apps.content.services.evaluation_service import get_resource_mastery
-from apps.content.services.progress_service import get_resource_progress
-from apps.content.views._seo import (
-    article_schema, breadcrumb_schema, build_breadcrumbs, canonical_url,
-    resource_seo_title, seo_description, video_schema,
-)
+from apps.content.models import Question, Resource, ResourceView
 from apps.content.services.editorial_asset_service import (
     get_concept_image_object,
     get_infographic_object,
 )
-
+from apps.content.services.evaluation_service import get_resource_mastery
+from apps.content.services.progress_service import get_resource_progress
+from apps.content.views._seo import (
+    article_schema,
+    breadcrumb_schema,
+    build_breadcrumbs,
+    canonical_url,
+    resource_seo_title,
+    seo_description,
+    video_schema,
+)
 
 logger = logging.getLogger(__name__)
 

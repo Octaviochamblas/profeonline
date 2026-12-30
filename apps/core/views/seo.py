@@ -1,5 +1,6 @@
 from django.http import HttpResponse
 from django.urls import reverse
+
 from apps.content.views._seo import canonical_url
 from apps.core.views.tutoring import TUTORING_SERVICES
 

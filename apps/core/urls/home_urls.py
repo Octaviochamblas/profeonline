@@ -1,20 +1,21 @@
+from django.contrib.sitemaps.views import sitemap
 from django.templatetags.static import static
 from django.urls import path
 from django.views.generic import RedirectView, TemplateView
-from django.contrib.sitemaps.views import sitemap
-from apps.core.views import HomeView, robots_txt
-from apps.core.views.seo import llms_txt
-from apps.core.views.tutoring import tutoring_detail
+
 from apps.core.sitemaps import (
     AreaSitemap,
     KnowledgeNodeSitemap,
-    StaticViewSitemap,
-    SubjectSitemap,
     LevelSitemap,
     ResourceSitemap,
+    StaticViewSitemap,
+    SubjectSitemap,
     TopicSitemap,
     TutoringSitemap,
 )
+from apps.core.views import HomeView, robots_txt
+from apps.core.views.seo import llms_txt
+from apps.core.views.tutoring import tutoring_detail
 
 sitemaps = {
     "static": StaticViewSitemap,

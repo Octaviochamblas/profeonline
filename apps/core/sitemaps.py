@@ -1,7 +1,8 @@
 from django.contrib.sitemaps import Sitemap
 from django.db.models import Case, DateTimeField, F, Q, When
 from django.urls import reverse
-from apps.content.models import Area, KnowledgeNode, NodeContent, Subject, Level, Resource, Topic
+
+from apps.content.models import Area, KnowledgeNode, Level, NodeContent, Resource, Subject, Topic
 
 
 class AreaSitemap(Sitemap):
