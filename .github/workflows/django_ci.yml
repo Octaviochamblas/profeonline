@@ -48,6 +48,9 @@ jobs:
         # Dummy URL: solo se parsea, no se conecta. DATABASE_URL es obligatorio
         # en producción desde que se eliminó el fallback a SQLite.
         DATABASE_URL: "postgres://user:pass@localhost:5432/ci_dummy"
+        # DSN de prueba local para validar la inicialización real de Sentry 3.x.
+        SENTRY_DSN: "http://00000000000000000000000000000000@127.0.0.1:9/1"
+        SENTRY_TRACES_SAMPLE_RATE: "0"
       run: |
         python manage.py check --deploy --fail-level ERROR --settings=config.settings.production
 
