@@ -10,7 +10,7 @@ from django.core.management import call_command, CommandError
 from django.test import TestCase, override_settings, Client
 from django.urls import reverse
 
-from apps.content.models import Level, Resource, Subject
+from apps.content.models import KnowledgeNode, Level, NodeContent, Resource, Subject
 
 
 class SeoTechnicalViewTests(TestCase):
@@ -100,6 +100,60 @@ class SeoTechnicalViewTests(TestCase):
         self.assertNotContains(response, self.inactive_subject.slug)
         self.assertNotContains(response, self.inactive_level.slug)
         self.assertNotContains(response, self.inactive_resource.slug)
+
+    def test_sitemap_lists_published_nodes_and_tutoring_pages(self):
+        root = KnowledgeNode.objects.create(semantic_id="MAT", code="MAT", name="Matemáticas", subject_abbr="MAT", node_type="asignatura", is_published=True)
+        parent = root
+        for index, node_type in enumerate(("eje", "bloque", "tema"), 1):
+            parent = KnowledgeNode.objects.create(semantic_id=f"MAT.TEST{index}", code=str(index), name=f"Grupo {index}", subject_abbr="MAT", node_type=node_type, parent=parent, is_published=True)
+        published = KnowledgeNode.objects.create(semantic_id="MAT.PUBLIC", code="4", name="Nodo público", subject_abbr="MAT", node_type="recurso", parent=parent, is_published=True)
+        draft = KnowledgeNode.objects.create(semantic_id="MAT.DRAFT", code="5", name="Nodo borrador", subject_abbr="MAT", node_type="recurso", parent=parent, is_published=True)
+        NodeContent.objects.create(node=published, objetivo="Contenido educativo", estado="publicado")
+        NodeContent.objects.create(node=draft, estado="borrador")
+        response = self.client.get(reverse("core:sitemap"))
+        self.assertContains(response, f"http://testserver{published.get_absolute_url()}")
+        self.assertContains(response, "<lastmod>")
+        self.assertNotContains(response, draft.get_absolute_url())
+        self.assertContains(response, "http://testserver/aprender/")
+        self.assertContains(response, "http://testserver/clases-particulares/matematica/")
+        detail = self.client.get(published.get_absolute_url())
+        self.assertContains(detail, "LearningResource")
+        self.assertContains(detail, "BreadcrumbList")
+        self.assertContains(detail, "Contenido educativo")
+        alias = self.client.get(f"/aprender/{published.slug}/")
+        self.assertRedirects(alias, published.get_absolute_url(), status_code=301)
+        self.assertContains(self.client.get(draft.get_absolute_url()), 'name="robots" content="noindex,nofollow"')
+
+    def test_tutoring_pages_have_specific_visible_content_and_schema(self):
+        for slug in ("matematica", "fisica", "quimica", "paes", "universitaria"):
+            with self.subTest(slug=slug):
+                response = self.client.get(reverse("core:tutoring", args=[slug]))
+                self.assertContains(response, '"@type": "Service"')
+                self.assertContains(response, "Octavio Chamblas Navarrete")
+                self.assertContains(response, 'name="robots" content="index,follow"')
+        self.assertEqual(self.client.get(reverse("core:tutoring", args=["desconocida"])).status_code, 404)
+
+    def test_llms_index_points_to_public_content(self):
+        response = self.client.get(reverse("core:llms"))
+        self.assertContains(response, "http://testserver/aprender/")
+        self.assertContains(response, "http://testserver/clases-particulares/paes/")
+        self.assertNotContains(response, "/admin/")
+
+    def test_resource_lastmod_changes_with_public_content_only(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        old = timezone.now() - timedelta(days=3)
+        Resource.objects.filter(pk=self.resource.pk).update(content_updated_at=old)
+        self.resource.refresh_from_db()
+        self.resource.save(update_fields=["order"])
+        self.resource.refresh_from_db()
+        self.assertEqual(self.resource.content_updated_at, old)
+        self.resource.content = "Guía actualizada"
+        self.resource.save(update_fields=["content"])
+        self.resource.refresh_from_db()
+        self.assertGreater(self.resource.content_updated_at, old)
+        self.assertContains(self.client.get(reverse("core:sitemap")), f"<lastmod>{self.resource.content_updated_at.date().isoformat()}</lastmod>")
 
     def test_static_pages_render_correctly(self):
         terminos_res = self.client.get(reverse("core:terminos"))

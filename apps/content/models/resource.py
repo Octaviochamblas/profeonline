@@ -4,6 +4,7 @@ from django.db import models
 from django.utils.text import slugify
 from django.core.validators import FileExtensionValidator
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 
 def validate_file_mime(value):
@@ -146,6 +147,7 @@ class Resource(models.Model):
 
     is_published = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    content_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
     order = models.IntegerField(default=0, blank=True, verbose_name="orden manual")
 
     class Meta:
@@ -173,15 +175,26 @@ class Resource(models.Model):
     def save(self, *args, **kwargs):
         preserve_editorial_audit = kwargs.pop("_preserve_editorial_audit", False)
         update_fields = kwargs.get("update_fields")
+        public_fields = {"title", "description", "content", "video_url", "is_published", "concept_image_key", "infographic_key"}
         previous = None
-        if self.pk and not preserve_editorial_audit:
+        tracks_public_change = update_fields is None or bool(public_fields.intersection(update_fields))
+        if self.pk and (not preserve_editorial_audit or tracks_public_change):
             previous = (
                 Resource.objects.filter(pk=self.pk)
-                .values("title", "description", "transcript", "video_url")
+                .values("transcript", *public_fields)
                 .first()
             )
 
-        if previous:
+        relevant_fields = public_fields if update_fields is None else public_fields.intersection(update_fields)
+        public_content_changed = previous is not None and any(
+            previous[field] != getattr(self, field) for field in relevant_fields
+        )
+        if self._state.adding or public_content_changed:
+            self.content_updated_at = timezone.now()
+            if update_fields is not None:
+                kwargs["update_fields"] = set(update_fields) | {"content_updated_at"}
+
+        if previous and not preserve_editorial_audit:
             audit = deepcopy(self.editorial_audit or {})
             transcript_changed = previous["transcript"] != self.transcript
             title_changed = previous["title"] != self.title
@@ -217,7 +230,7 @@ class Resource(models.Model):
                 audit["requires_reaudit"] = True
                 self.editorial_audit = audit
                 if update_fields is not None:
-                    kwargs["update_fields"] = set(update_fields) | {"editorial_audit"}
+                    kwargs["update_fields"] = set(kwargs["update_fields"]) | {"editorial_audit"}
 
         if not self.slug:
             base_slug = slugify(self.title)

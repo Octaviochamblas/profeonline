@@ -454,12 +454,12 @@ class NodeDetailCrossLinkTests(TestCase):
     def test_shows_cross_link_when_topic_linked(self):
         self.topic.related_node = self.node
         self.topic.save()
-        response = self.client.get(f"/aprender/{self.node.slug}/")
+        response = self.client.get(self.node.get_absolute_url())
         self.assertContains(response, "Ver material Audiovisual")
         self.assertContains(response, "Fracciones")
 
     def test_no_cross_link_when_topic_unlinked(self):
-        response = self.client.get(f"/aprender/{self.node.slug}/")
+        response = self.client.get(self.node.get_absolute_url())
         self.assertNotContains(response, "Ver material Audiovisual")
 
 

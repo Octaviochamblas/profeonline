@@ -30,7 +30,7 @@ class ResourceDetailViewTests(TestCase):
             subject=self.subject,
             topic=self.topic,
             description="Ficha publica de algebra escolar.",
-            content="Contenido completo privado de algebra.",
+            content="Contenido completo de algebra.",
             file="resources/files/guia.pdf",
             video_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             is_published=True,
@@ -57,7 +57,7 @@ class ResourceDetailViewTests(TestCase):
             password="testpass123",
         )
 
-    def test_anonymous_user_sees_public_resource_preview_only(self):
+    def test_anonymous_user_sees_public_theory_and_video_without_student_features(self):
         response = self.client.get(
             reverse("content:resource_detail", args=[self.published_resource.slug])
         )
@@ -65,16 +65,19 @@ class ResourceDetailViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.published_resource.title)
         self.assertContains(response, self.published_resource.description)
-        self.assertContains(response, "Para ver videos y el contenido completo")
+        self.assertContains(response, "Practica y registra tu progreso")
         self.assertContains(response, reverse("content:subject_detail", args=[self.subject.slug]))
         self.assertContains(response, reverse("content:topic_detail", args=[self.topic.slug]))
         self.assertContains(response, reverse("content:level_detail", args=[self.level.slug]))
         self.assertContains(response, reverse("login"))
         self.assertContains(response, reverse("register"))
-        self.assertNotContains(response, "youtube-nocookie.com")
+        self.assertContains(response, "youtube-nocookie.com/embed/dQw4w9WgXcQ")
         self.assertNotContains(response, "Descargar recurso")
-        self.assertNotContains(response, self.published_resource.content)
-        self.assertNotContains(response, "Siguiente Recurso")
+        self.assertContains(response, self.published_resource.content)
+        self.assertContains(response, "Siguiente Recurso")
+        self.assertContains(response, "EducationalOrganization")
+        self.assertContains(response, '"@type": "VideoObject"')
+        self.assertNotContains(response, "Practica y evalúa tu aprendizaje")
 
     def test_authenticated_user_can_see_published_resource(self):
         user = User.objects.create_user(username="student2", password="testpass123")
@@ -128,6 +131,7 @@ class ResourceDetailViewTests(TestCase):
         self.assertContains(response, self.draft_resource.title)
         self.assertContains(response, self.draft_resource.content)
         self.assertContains(response, "youtube-nocookie.com")
+        self.assertContains(response, 'name="robots" content="noindex,nofollow"')
 
     def test_login_from_resource_preview_returns_to_resource(self):
         resource_url = reverse("content:resource_detail", args=[self.published_resource.slug])

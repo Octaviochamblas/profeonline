@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}{{ service.title }} | ProfeOnline{% endblock %}
+{% block meta_description %}{{ service.summary|truncatechars:160 }}{% endblock %}
+{% block og_title %}{{ service.title }} | ProfeOnline{% endblock %}
+{% block og_description %}{{ service.summary }}{% endblock %}
+{% block structured_data %}{% include "includes/structured_data.html" %}{% endblock %}
+
+{% block content %}
+<article class="stack">
+    <header class="page-hero stack">
+        <h1>{{ service.title }}</h1>
+        <p class="page-hero__text">{{ service.summary }}</p>
+        <div><a class="btn btn-primary" href="https://wa.me/56937503803" rel="noopener" target="_blank">Consultar una clase por WhatsApp</a></div>
+    </header>
+    <section class="detail-card stack">
+        <h2>Contenidos que podemos trabajar</h2>
+        <ul>{% for topic in service.topics %}<li>{{ topic }}</li>{% endfor %}</ul>
+        <h2>Cómo son las clases</h2>
+        <p>{{ service.approach }}</p>
+        <p>Las clases son individuales, online para estudiantes de Chile y se adaptan a tus necesidades. Consulta disponibilidad y valor según tu nivel y asignatura.</p>
+        <h2>Tu profesor</h2>
+        <p>Octavio Chamblas Navarrete es ingeniero civil químico, magíster en Ingeniería Industrial y profesor particular con más de diez años de experiencia.</p>
+        <p><a href="{% url 'core:home' %}#docente">Conoce su experiencia docente</a></p>
+    </section>
+    <section class="detail-card stack">
+        <h2>Material gratuito para estudiar</h2>
+        <p>Explora los recursos educativos y estudia la teoría a tu ritmo antes o después de cada clase.</p>
+        {% if subjects %}<ul>{% for subject in subjects %}<li><a href="{% url 'content:subject_detail' subject.slug %}">{{ subject.name }}</a></li>{% endfor %}</ul>{% endif %}
+        {% if service.learn %}<p><a href="{% url 'learn:home' %}">Guías interactivas de Matemática</a></p>{% endif %}
+        <p><a href="{% url 'content:resource_list' %}">Ver recursos educativos</a></p>
+    </section>
+    <a href="{% url 'core:home' %}">Volver a ProfeOnline</a>
+</article>
+{% endblock %}

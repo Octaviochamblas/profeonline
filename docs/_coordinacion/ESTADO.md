@@ -8,6 +8,7 @@
 
 | Agente | Rama | Tomado (fecha/hora) | Estado |
 | --- | --- | --- | --- |
+| 🧩 Codex | codex/seo-geo | 2026-12-30 | SEO/GEO implementado y suite local verde; pendiente integración |
 | 🔨 Antigravity | main | 2026-09-02 23:04 | 🟢 Estandarización de Geometría (04.05, 04.06 y 04.07 Circunferencia y Círculo: Elementos, Rectas, Métricas, Ángulos y Proporcionalidad): 125 nodos, 375 SVGs vectoriales y 79 YAMLs con 12 secciones + Complemento didáctico |
 
 - **CI + despliegue de contenido — REFACTOR por 🏛️ Claude 🟢 (2026-09-04):** el build de la

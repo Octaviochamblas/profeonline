@@ -12,9 +12,18 @@
         "@context": "https://schema.org",
         "@type": "WebSite",
         "name": "ProfeOnline",
-        "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'core:home' %}",
+        "url": "{{ CANONICAL_BASE_URL }}{% url 'core:home' %}",
+        "publisher": {"@id": "{{ CANONICAL_BASE_URL }}/#organizacion"},
         "inLanguage": "es-CL",
         "description": "Clases particulares online, apoyo escolar y recursos educativos organizados por asignatura, tema y nivel."
+    },
+    {
+        "@context": "https://schema.org",
+        "@type": "EducationalOrganization",
+        "@id": "{{ CANONICAL_BASE_URL }}/#organizacion",
+        "name": "ProfeOnline",
+        "url": "{{ CANONICAL_BASE_URL }}/",
+        "founder": {"@id": "{{ CANONICAL_BASE_URL }}/#docente"}
     },
     {
         "@context": "https://schema.org",
@@ -41,11 +50,12 @@
         ],
         "founder": {
             "@type": "Person",
+            "@id": "{{ CANONICAL_BASE_URL }}/#docente",
             "name": "Octavio Chamblas Navarrete",
             "jobTitle": "Ingeniero Civil Químico y Profesor Particular",
+            "url": "{{ CANONICAL_BASE_URL }}/#docente",
             "sameAs": [
-                "https://wa.me/56937503803",
-                "tel:+56937503803"
+                "https://www.tusclasesparticulares.cl/profesores/octavio-chamblas-navarrete3366484.htm"
             ]
         }
     }
@@ -75,7 +85,7 @@
         </p>
         <div class="page-actions hero-band__actions">
             {% if not user.is_authenticated %}
-                <a href="{% url 'register' %}" class="btn btn-primary">Regístrate y accede gratis</a>
+                <a href="{% url 'content:resource_list' %}" class="btn btn-primary">Explora recursos gratuitos</a>
             {% else %}
                 <a href="{% url 'content:resource_list' %}" class="btn btn-primary">Ver recursos</a>
             {% endif %}
@@ -113,7 +123,7 @@
 {% include "includes/resume_card.html" %}
 
 <!-- Quién te enseña -->
-<section class="home-teacher container">
+<section id="docente" class="home-teacher container">
     <div class="teacher-grid">
         <div class="teacher-photo-wrapper">
             <img src="{% static 'img/profe.jpg' %}" alt="Foto de Octavio Chamblas Navarrete, profesor particular de Matemática, Física y Química" class="teacher-photo">
@@ -175,14 +185,14 @@
                 <span class="step-number">1</span>
                 <h3>Regístrate gratis</h3>
             </div>
-            <p class="step-text">Crea tu cuenta gratis en segundos para registrar tu progreso y acceder al contenido.</p>
+            <p class="step-text">Crea tu cuenta gratis para practicar, realizar evaluaciones y registrar tu progreso.</p>
         </div>
         <div class="step-card">
             <div class="step-header">
                 <span class="step-number">2</span>
                 <h3>Accede al material audiovisual</h3>
             </div>
-            <p class="step-text">Estudia a tu propio ritmo con videos explicativos, guías y ejercicios prácticos de Matemática, Física y Química.</p>
+            <p class="step-text">Estudia a tu propio ritmo con videos explicativos y guías gratuitas de Matemática, Física y Química, disponibles sin iniciar sesión.</p>
         </div>
     </div>
     <div class="steps-help-banner">
@@ -194,6 +204,17 @@
     </div>
 </section>
 
+<section class="stack container home-quick-links">
+    <h2>Clases particulares online</h2>
+    <div class="home-card-grid">
+        <a class="home-link-card" href="{% url 'core:tutoring' 'matematica' %}"><strong>Clases de Matemática</strong></a>
+        <a class="home-link-card" href="{% url 'core:tutoring' 'fisica' %}"><strong>Clases de Física</strong></a>
+        <a class="home-link-card" href="{% url 'core:tutoring' 'quimica' %}"><strong>Clases de Química</strong></a>
+        <a class="home-link-card" href="{% url 'core:tutoring' 'paes' %}"><strong>Preparación PAES</strong></a>
+        <a class="home-link-card" href="{% url 'core:tutoring' 'universitaria' %}"><strong>Clases universitarias</strong></a>
+        <a class="home-link-card" href="{% url 'learn:home' %}"><strong>Guías y ejercicios de estudio</strong></a>
+    </div>
+</section>
 
 <section class="stack stack--lg home-quick-links container">
     <div class="section-header">
