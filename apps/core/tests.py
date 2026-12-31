@@ -153,7 +153,7 @@ class SeoTechnicalViewTests(TestCase):
         self.resource.save(update_fields=["content"])
         self.resource.refresh_from_db()
         self.assertGreater(self.resource.content_updated_at, old)
-        self.assertContains(self.client.get(reverse("core:sitemap")), f"<lastmod>{self.resource.content_updated_at.date().isoformat()}</lastmod>")
+        self.assertContains(self.client.get(reverse("core:sitemap")), f"<lastmod>{timezone.localtime(self.resource.content_updated_at).date().isoformat()}</lastmod>")
 
     def test_static_pages_render_correctly(self):
         terminos_res = self.client.get(reverse("core:terminos"))

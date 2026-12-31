@@ -1,7 +1,6 @@
 import random
 from collections import defaultdict
 
-from django.contrib.auth.decorators import login_required
 from django.db.models import Count, F
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
@@ -10,8 +9,8 @@ from django.views.decorators.http import require_POST
 from apps.content.models import ExerciseItem, Question, Resource, ResourceExerciseItem, Topic
 from apps.content.models.learning_guide import LearningGuide
 from apps.content.services.answer_grading_service import grade_answer
-from apps.content.services.visible_bank_service import select_visible_practice_questions
 from apps.content.services.structured_progress_service import get_structured_topic_domain
+from apps.content.services.visible_bank_service import select_visible_practice_questions
 
 VISIBLE_BANK_INITIAL_LIMIT = 200
 
@@ -66,7 +65,6 @@ def _structured_evaluation_availability(topic):
     return options, final_available
 
 
-@login_required
 def learning_guide_detail(request, slug):
     """Muestra el detalle público de la guía para los alumnos."""
     guide = get_object_or_404(
@@ -118,7 +116,9 @@ def learning_guide_detail(request, slug):
         key=lambda x: (x["item"].order, x["item"].id)
     )
 
-    evaluation_options, final_available = _structured_evaluation_availability(topic)
+    evaluation_options, final_available = ([], False)
+    if request.user.is_authenticated:
+        evaluation_options, final_available = _structured_evaluation_availability(topic)
     context = {
         "guide": guide,
         "topic": topic,
@@ -127,12 +127,11 @@ def learning_guide_detail(request, slug):
         "bank_truncated": bank_truncated,
         "evaluation_options": evaluation_options,
         "final_evaluation_available": final_available,
-        "structured_domain": get_structured_topic_domain(request.user, topic),
+        "structured_domain": get_structured_topic_domain(request.user, topic) if request.user.is_authenticated else None,
     }
     return render(request, "pages/learning_guide_detail.html", context)
 
 
-@login_required
 @require_POST
 def start_visible_practice(request, topic_id):
     """Inicia una práctica no académica, seleccionando las preguntas y guardando el estado en sesión."""
@@ -213,7 +212,6 @@ def start_visible_practice(request, topic_id):
     return render(request, "partials/_practice_quiz_player.html", context)
 
 
-@login_required
 @require_POST
 def submit_visible_practice(request, topic_id):
     """Califica al vuelo una práctica no académica sin afectar el progreso ni registrar intentos académicos."""

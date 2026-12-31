@@ -87,6 +87,19 @@ class DirectAnswerIntegrationTests(TestCase):
             learning_guide=self.guide,
         )
 
+    def test_guest_can_read_guide_and_complete_visible_practice(self):
+        question = self.create_question(question_type="numerica", canonical_answer="1/2")
+        guide_url = reverse("content:learning_guide_detail", args=[self.guide.slug])
+        self.assertContains(self.client.get(guide_url), question.text)
+        start = reverse("content:start_visible_practice", args=[self.topic.pk])
+        self.assertContains(self.client.post(start, {"count": 1}), f'name="question_{question.pk}"')
+        submit = reverse("content:submit_visible_practice", args=[self.topic.pk])
+        response = self.client.post(submit, {f"question_{question.pk}": "0,5"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["score"], 1)
+        self.assertEqual(QuizAttempt.objects.count(), 0)
+        self.assertEqual(EvaluationSessionAnswer.objects.count(), 0)
+
     def test_mixed_practice_grades_all_types_without_academic_writes(self):
         alternative = self.create_question(
             question_type="alternativa",

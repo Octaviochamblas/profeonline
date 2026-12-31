@@ -3,7 +3,7 @@
 <section class="quiz-block" id="quiz-section" aria-labelledby="quiz-block-title" data-quiz-block data-quiz-initial="{{ progress.initial_level|default:'' }}">
     <div class="quiz-block__header">
         <h2 class="quiz-block__title" id="quiz-block-title">Practica y evalúa tu aprendizaje</h2>
-        {% if progress.available_levels %}
+        {% if progress.available_levels and user.is_authenticated %}
         <div class="quiz-block__overview" aria-label="Progreso general del recurso">
             <span class="quiz-block__pct">{{ progress.weighted_progress }}%</span>
             <span class="quiz-block__coverage">{{ progress.worked_levels|length }} de {{ progress.available_levels|length }} nivel{{ progress.available_levels|length|pluralize:"es" }} trabajado{{ progress.worked_levels|length|pluralize }}</span>
@@ -12,6 +12,7 @@
     </div>
 
     {% if progress.available_levels %}
+    {% if not user.is_authenticated %}<p class="page-hero__text">Practica y evalúate libremente. Puedes <a href="{% url 'register' %}">crear una cuenta</a> si quieres conservar tu progreso.</p>{% endif %}
     <div class="quiz-tabs" role="tablist" aria-label="Niveles de práctica y evaluación">
         {% for lvl in progress.levels_list %}
         <button type="button"
@@ -65,13 +66,13 @@
                     <span class="quiz-action__name">Practicar</span>
                     {% if lvl.practice_ready %}<span class="quiz-state quiz-state--ready">Preparado</span>{% endif %}
                 </div>
-                <p class="quiz-action__stat">
+                {% if user.is_authenticated %}<p class="quiz-action__stat">
                     {% if lvl.practice_average is not None %}
                         Promedio reciente: <strong>{{ lvl.practice_average }}%</strong>
                     {% else %}
                         Sin intentos aún
                     {% endif %}
-                </p>
+                </p>{% endif %}
                 {% if lvl.practice_available %}
                     <button type="button" class="btn btn-secondary quiz-action__btn"
                             hx-get="{% url 'content:quiz_start' resource.slug lvl.level 'preparacion' %}"
@@ -91,13 +92,13 @@
                     <span class="quiz-action__name">Evaluarme</span>
                     {% if lvl.passed %}<span class="quiz-state quiz-state--approved">Aprobado</span>{% endif %}
                 </div>
-                <p class="quiz-action__stat">
+                {% if user.is_authenticated %}<p class="quiz-action__stat">
                     {% if lvl.evaluation_average is not None %}
                         Promedio reciente: <strong>{{ lvl.evaluation_average }}%</strong>
                     {% else %}
                         Sin intentos aún
                     {% endif %}
-                </p>
+                </p>{% endif %}
                 {% if lvl.evaluation_available %}
                     <button type="button" class="btn btn-primary quiz-action__btn"
                             hx-get="{% url 'content:quiz_start' resource.slug lvl.level 'evaluacion' %}"
@@ -113,7 +114,7 @@
             </div>
         </div>
 
-        <div class="quiz-level-progress" aria-label="Progreso de este nivel">
+        {% if user.is_authenticated %}<div class="quiz-level-progress" aria-label="Progreso de este nivel">
             <div class="quiz-level-progress__label">
                 <span>Progreso del nivel</span>
                 <span>{{ lvl.weighted_progress }}%</span>
@@ -121,7 +122,7 @@
             <div class="quiz-level-progress__bar" role="progressbar" aria-valuenow="{{ lvl.weighted_progress }}" aria-valuemin="0" aria-valuemax="100">
                 <div class="quiz-level-progress__fill" style="width: {{ lvl.weighted_progress }}%;"></div>
             </div>
-        </div>
+        </div>{% endif %}
     </div>
     {% endfor %}
 

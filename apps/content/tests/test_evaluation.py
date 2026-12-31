@@ -322,11 +322,27 @@ class EvaluationViewTests(TestCase):
             Choice.objects.create(question=q, text="Nunca", order=3)
             self.questions.append(q)
 
-    def test_quiz_start_requires_login(self):
+    def test_guest_can_complete_quiz_without_recording_attempt(self):
         url = reverse("content:quiz_start", args=[self.resource.slug, 1, "evaluacion"])
         resp = self.client.get(url)
-        self.assertEqual(resp.status_code, 302)
-        self.assertIn("login", resp.url)
+        self.assertContains(resp, "Enviar respuestas")
+        self.assertNotContains(resp, "Reportar error")
+        submit = reverse("content:quiz_submit", args=[self.resource.slug, 1, "evaluacion"])
+        payload = {f"question_{q.pk}": q.choices.get(is_correct=True).pk for q in self.questions}
+        resp = self.client.post(submit, payload)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["attempt"]["score"], 5)
+        self.assertEqual(QuizAttempt.objects.count(), 0)
+        self.assertEqual(self.client.post(submit, payload).status_code, 400)
+
+    def test_guest_quiz_rejects_question_unpublished_after_start(self):
+        url = reverse("content:quiz_start", args=[self.resource.slug, 1, "preparacion"])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.questions[0].status = "borrador"
+        self.questions[0].save(update_fields=["status"])
+        submit = reverse("content:quiz_submit", args=[self.resource.slug, 1, "preparacion"])
+        self.assertEqual(self.client.post(submit).status_code, 400)
+        self.assertEqual(QuizAttempt.objects.count(), 0)
 
     def test_quiz_start_returns_form(self):
         self.client.force_login(self.user)
@@ -505,10 +521,11 @@ class EvaluationViewTests(TestCase):
         self.assertContains(resp, "Practica y evalúa tu aprendizaje")
         self.assertContains(resp, "Aún no hay ejercicios publicados para este recurso")
 
-    def test_resource_detail_anonymous_no_quiz(self):
+    def test_resource_detail_anonymous_can_practice(self):
         url = reverse("content:resource_detail", args=[self.resource.slug])
         resp = self.client.get(url)
-        self.assertNotContains(resp, "Practica y evalúa tu aprendizaje")
+        self.assertContains(resp, "Practica y evalúa tu aprendizaje")
+        self.assertContains(resp, "Practica y evalúate libremente")
 
     def test_resource_list_shows_viewed_badge(self):
         ResourceView.objects.create(user=self.user, resource=self.resource)
@@ -722,11 +739,15 @@ class TopicExamViewTests(TestCase):
             Choice.objects.create(question=q, text="No", order=1)
             self.questions.append(q)
 
-    def test_exam_start_requires_login(self):
+    def test_guest_can_complete_topic_exam_without_recording_attempt(self):
         url = reverse("content:topic_exam_start", args=[self.topic.slug])
         resp = self.client.get(url)
-        self.assertEqual(resp.status_code, 302)
-        self.assertIn("login", resp.url)
+        self.assertContains(resp, "Enviar evaluación")
+        payload = {f"question_{q.pk}": q.choices.get(is_correct=True).pk for q in self.questions}
+        result = self.client.post(reverse("content:topic_exam_submit", args=[self.topic.slug]), payload)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.context["attempt"]["percentage"], 100)
+        self.assertEqual(TopicEvaluationAttempt.objects.count(), 0)
 
     def test_exam_start_returns_form(self):
         self.client.force_login(self.user)
@@ -780,11 +801,11 @@ class TopicExamViewTests(TestCase):
         )
         self.assertContains(resp, "Evaluación final del tema")
 
-    def test_topic_detail_anonymous_no_exam_section(self):
+    def test_topic_detail_anonymous_can_take_exam(self):
         resp = self.client.get(
             reverse("content:topic_detail", args=[self.topic.slug])
         )
-        self.assertNotContains(resp, "Evaluación final del tema")
+        self.assertContains(resp, "Evaluación final del tema")
 
     def test_topic_detail_shows_mastery_badge_when_passed(self):
         TopicEvaluationAttempt.objects.create(

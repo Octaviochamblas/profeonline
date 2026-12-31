@@ -6,6 +6,7 @@ from django.views.generic import RedirectView, TemplateView
 from apps.core.sitemaps import (
     AreaSitemap,
     KnowledgeNodeSitemap,
+    LearningGuideSitemap,
     LevelSitemap,
     ResourceSitemap,
     StaticViewSitemap,
@@ -25,6 +26,7 @@ sitemaps = {
     "levels": LevelSitemap,
     "resources": ResourceSitemap,
     "knowledge": KnowledgeNodeSitemap,
+    "guides": LearningGuideSitemap,
     "tutoring": TutoringSitemap,
 }
 

@@ -24,16 +24,16 @@ class NodeAssessmentTests(TestCase):
 
         # Jerarquía para urls: Asignatura > Eje > Bloque > Tema > Recurso
         self.asignatura = KnowledgeNode.objects.create(
-            name="Matemática", slug="matematica", node_type=KnowledgeNode.NODE_ASIGNATURA, semantic_id="MAT", subject_abbr="MAT", code="01"
+            name="Matemática", slug="matematica", node_type=KnowledgeNode.NODE_ASIGNATURA, semantic_id="MAT", subject_abbr="MAT", code="01", is_published=True
         )
         self.eje = KnowledgeNode.objects.create(
-            name="Números", slug="numeros", node_type=KnowledgeNode.NODE_EJE, parent=self.asignatura, semantic_id="MAT.NUM", subject_abbr="MAT", axis_abbr="NUM", code="01.01"
+            name="Números", slug="numeros", node_type=KnowledgeNode.NODE_EJE, parent=self.asignatura, semantic_id="MAT.NUM", subject_abbr="MAT", axis_abbr="NUM", code="01.01", is_published=True
         )
         self.bloque = KnowledgeNode.objects.create(
-            name="Enteros", slug="enteros", node_type=KnowledgeNode.NODE_BLOQUE, parent=self.eje, semantic_id="MAT.NUM.ENTEROS", subject_abbr="MAT", axis_abbr="NUM", code="01.01.01"
+            name="Enteros", slug="enteros", node_type=KnowledgeNode.NODE_BLOQUE, parent=self.eje, semantic_id="MAT.NUM.ENTEROS", subject_abbr="MAT", axis_abbr="NUM", code="01.01.01", is_published=True
         )
         self.tema = KnowledgeNode.objects.create(
-            name="Conjunto", slug="conjunto", node_type=KnowledgeNode.NODE_TEMA, parent=self.bloque, semantic_id="MAT.NUM.ENTEROS_CONJUNTO", subject_abbr="MAT", axis_abbr="NUM", code="01.01.01.01"
+            name="Conjunto", slug="conjunto", node_type=KnowledgeNode.NODE_TEMA, parent=self.bloque, semantic_id="MAT.NUM.ENTEROS_CONJUNTO", subject_abbr="MAT", axis_abbr="NUM", code="01.01.01.01", is_published=True
         )
         self.node = KnowledgeNode.objects.create(
             name="Naturales", slug="naturales", node_type=KnowledgeNode.NODE_RECURSO, parent=self.tema, semantic_id="MAT.NUM.ENTEROS_CONJUNTO.NATURALES", subject_abbr="MAT", axis_abbr="NUM", is_published=True, code="01.01.01.01.01"
@@ -177,3 +177,20 @@ class NodeAssessmentTests(TestCase):
         response = self.client.get(status_url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Estrellas de dominio")
+
+    def test_public_node_evaluation_has_feedback_without_history(self):
+        question, correct, _ = self._create_question(level=1)
+        params = [self.asignatura.slug, self.eje.slug, self.bloque.slug, self.tema.slug, self.node.slug, 1]
+        self.assertContains(self.client.get(reverse("learn:assessment_start", args=params)), question.text)
+        response = self.client.post(reverse("learn:assessment_submit", args=params), {
+            f"question_{question.pk}": correct.pk,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["attempt"]["score"], 1)
+        self.assertEqual(NodeAssessmentAttempt.objects.count(), 0)
+
+    def test_guest_cannot_open_assessment_under_unpublished_ancestor(self):
+        self.tema.is_published = False
+        self.tema.save(update_fields=["is_published"])
+        params = [self.asignatura.slug, self.eje.slug, self.bloque.slug, self.tema.slug, self.node.slug, 1]
+        self.assertEqual(self.client.get(reverse("learn:assessment_start", args=params)).status_code, 404)

@@ -84,7 +84,9 @@
     </div>
 
     <div class="quiz-results__footer">
-        {% if mode == "evaluacion" %}
+        {% if guest %}
+            <p class="quiz-results__next-hint">Puedes repetir la actividad libremente. Si quieres conservar tus resultados, crea una cuenta gratuita.</p>
+        {% elif mode == "evaluacion" %}
             {% if attempt.passed %}
                 {% if mastery.stars < 3 %}
                 <p class="quiz-results__next-hint">
@@ -123,7 +125,11 @@
         {% endif %}
 
         <div class="quiz-results__actions">
-            {% if mode == "evaluacion" %}
+            {% if guest %}
+                <button class="btn btn-primary quiz-btn"
+                        hx-get="{% url 'content:quiz_start' resource.slug level mode %}"
+                        hx-target="#quiz-player-root" hx-swap="innerHTML">Repetir actividad</button>
+            {% elif mode == "evaluacion" %}
                 {% if not attempt.passed and info.remaining > 0 %}
                 <button class="btn btn-primary quiz-btn"
                         hx-get="{% url 'content:quiz_start' resource.slug level 'evaluacion' %}"
