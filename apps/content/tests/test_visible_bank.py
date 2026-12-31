@@ -252,12 +252,13 @@ class VisibleBankTests(TestCase):
         self.assertEqual(item_counts[item2.id], 2)
 
     def test_learning_guide_detail_view_permissions(self):
-        """Verifica que el detalle de la guía requiere autenticación y retorna 404 si no es pública."""
+        """La guía publicada es accesible como invitado; los borradores siguen protegidos."""
         url = reverse("content:learning_guide_detail", args=[self.guide.slug])
 
-        # Anónimo -> Redirección a login
+        # Anónimo -> acceso al contenido protegido por su estado editorial.
         response = self.client.get(url)
-        self.assertRedirects(response, f"/cuentas/login/?next={url}")
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "pages/learning_guide_detail.html")
 
         # Autenticado -> OK
         self.client.login(username="student", password="password")
@@ -270,6 +271,8 @@ class VisibleBankTests(TestCase):
         self.guide.save()
         response = self.client.get(url)
         self.assertEqual(response.status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_topic_and_resource_detail_view_guide_context(self):
         """Verifica la carga del contexto de la guía en vistas del alumno."""
