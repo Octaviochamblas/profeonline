@@ -8,7 +8,6 @@ from apps.content.models import (
     QuizAttempt,
     QuizAttemptAnswer,
     TopicEvaluationAttempt,
-    ResourceQuizConfig,
 )
 from apps.content.services.gamification_service import (
     award_quiz_attempt_xp,
@@ -27,6 +26,38 @@ PRACTICE_RECOVERY_THRESHOLD = 0.8  # 80%
 # Evaluación final de tema: nº máximo de preguntas y umbral de aprobación
 TOPIC_EXAM_QUESTION_COUNT = 10
 TOPIC_PASS_THRESHOLD = 0.8  # 80%
+
+
+def grade_guest_choices(question_queryset, answers_dict, pass_threshold=None):
+    """Corrige preguntas públicas de una sesión invitada sin crear historial."""
+    questions = {
+        question.pk: question for question in question_queryset.filter(
+            pk__in=answers_dict
+        ).prefetch_related("choices")
+    }
+    if len(questions) != len(answers_dict) or not questions:
+        raise ValueError("El cuestionario cambió. Inícialo nuevamente.")
+
+    results = []
+    for question_id, choice_id in answers_dict.items():
+        question = questions[question_id]
+        choices = list(question.choices.all())
+        selected = next((choice for choice in choices if choice.pk == choice_id), None)
+        if choice_id is not None and selected is None:
+            raise ValueError("La alternativa no corresponde a la pregunta.")
+        results.append({
+            "question": question,
+            "selected": selected,
+            "correct_choice": next((choice for choice in choices if choice.is_correct), None),
+            "is_correct": bool(selected and selected.is_correct),
+            "explanation": question.explanation,
+        })
+    total = len(results)
+    score = sum(result["is_correct"] for result in results)
+    return {
+        "total": total, "score": score, "percentage": round(100 * score / total),
+        "passed": pass_threshold is not None and score / total >= pass_threshold,
+    }, results
 
 
 def get_quiz_config(resource):
@@ -347,6 +378,10 @@ def get_topic_exam_questions(topic, count=None):
         count = TOPIC_EXAM_QUESTION_COUNT
     qs = _topic_exam_question_qs(topic).prefetch_related("choices")
     return list(qs.order_by("?")[:count])
+
+
+def grade_guest_topic_exam(topic, answers_dict):
+    return grade_guest_choices(_topic_exam_question_qs(topic), answers_dict, TOPIC_PASS_THRESHOLD)
 
 
 def _topic_brilliance(percentage):

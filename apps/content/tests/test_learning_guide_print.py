@@ -40,6 +40,7 @@ class LearningGuidePrintTests(TestCase):
         self.client.force_login(self.user)
 
     def test_public_guide_exposes_native_print_contract(self):
+        self.client.logout()
         response = self.client.get(
             reverse("content:learning_guide_detail", args=[self.guide.slug])
         )
@@ -55,3 +56,12 @@ class LearningGuidePrintTests(TestCase):
         self.assertContains(response, "learning-guide-print.css")
         self.assertContains(response, "?v=3")
         self.assertNotContains(response, "html2pdf")
+
+    def test_public_guide_is_in_sitemap_and_private_guide_is_hidden(self):
+        self.client.logout()
+        url = reverse("content:learning_guide_detail", args=[self.guide.slug])
+        self.assertContains(self.client.get(reverse("core:sitemap")), url)
+        self.guide.visibility = "interna"
+        self.guide.save(update_fields=["visibility"])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("core:sitemap")), url)

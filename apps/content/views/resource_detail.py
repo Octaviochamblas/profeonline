@@ -1,7 +1,7 @@
 import logging
 import re
 
-from django.http import Http404, StreamingHttpResponse
+from django.http import FileResponse, Http404, StreamingHttpResponse
 from django.views.decorators.http import require_GET
 from django.views.generic import DetailView
 
@@ -87,6 +87,18 @@ class ResourceDetailView(DetailView):
     context_object_name = "resource"
 
     def get(self, request, *args, **kwargs):
+        if request.GET.get("asset") == "file":
+            self.object = self.get_object()
+            if not self.object.file:
+                raise Http404("Archivo no disponible")
+            try:
+                source = self.object.file.open("rb")
+            except FileNotFoundError as exc:
+                raise Http404("Archivo no disponible") from exc
+            response = FileResponse(source, as_attachment=True)
+            if not self.object.is_published:
+                response["Cache-Control"] = "private, no-store"
+            return response
         if request.GET.get("asset") == "infographic":
             self.object = self.get_object()
             return infographic_response(self.object, request)
@@ -164,10 +176,6 @@ class ResourceDetailView(DetailView):
             context["mastery"] = get_resource_mastery(self.request.user, resource)
 
             # Progreso académico calculado desde los intentos reales.
-            progress = get_resource_progress(self.request.user, resource)
-            context["progress"] = progress
-            context["quiz_available"] = progress["has_questions"]
-
             # Hint para staff: borradores sin publicar por nivel.
             if self.request.user.is_staff:
                 draft_questions = {}
@@ -181,7 +189,10 @@ class ResourceDetailView(DetailView):
                 context["draft_questions"] = draft_questions
         else:
             context["completed"] = False
-            context["quiz_available"] = False
+
+        progress = get_resource_progress(self.request.user, resource)
+        context["progress"] = progress
+        context["quiz_available"] = progress["has_questions"]
 
         # Guía ProfeOnline pública (Fase 3)
         if topic and topic.structured_bank_enabled:

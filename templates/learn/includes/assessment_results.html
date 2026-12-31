@@ -66,7 +66,9 @@
     </div>
 
     <div class="quiz-results__footer">
-        {% if not attempt.passed %}
+        {% if guest %}
+            <p class="quiz-results__next-hint">Puedes repetir la autoevaluación libremente. Crea una cuenta si quieres guardar tus resultados.</p>
+        {% elif not attempt.passed %}
             {% if info.max_reached %}
             <p class="quiz-results__retry-hint">Has alcanzado el límite máximo de 3 intentos para este nivel.</p>
             {% else %}
@@ -77,7 +79,7 @@
         {% endif %}
 
         <div class="quiz-results__actions">
-            {% if not attempt.passed and not info.max_reached %}
+            {% if guest or not attempt.passed and not info.max_reached %}
             <button class="btn btn-primary quiz-btn"
                     hx-get="{% url 'learn:assessment_start' node.asignatura_slug node.eje_slug node.bloque_slug node.tema_slug node.slug level %}"
                     hx-target="#quiz-player-root"

@@ -1,11 +1,11 @@
 """Vistas HTMX para el sistema de evaluación gamificada."""
 
-import json
 
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
-from django.http import HttpResponseBadRequest, HttpResponseNotAllowed
-from django.shortcuts import get_object_or_404, render
+from django.db.models import Q
+from django.http import HttpResponseBadRequest
+from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.views.decorators.http import require_POST
 
@@ -14,9 +14,12 @@ from apps.content.services.evaluation_service import (
     QUESTIONS_PER_LEVEL,
     get_attempts_info,
     get_questions_for_quiz,
+    get_quiz_config,
     get_resource_mastery,
     get_topic_exam_info,
     get_topic_exam_questions,
+    grade_guest_choices,
+    grade_guest_topic_exam,
     recover_attempt,
     submit_quiz,
     submit_topic_exam,
@@ -36,13 +39,17 @@ def _quiz_section_context(user, resource):
     progress = get_resource_progress(user, resource)
     return {
         "resource": resource,
-        "mastery": get_resource_mastery(user, resource),
+        "mastery": get_resource_mastery(user, resource) if user.is_authenticated else None,
         "progress": progress,
         "quiz_available": progress["has_questions"],
     }
 
 
-@login_required
+def _quiz_session_key(request, resource, level, mode):
+    prefix = "quiz" if request.user.is_authenticated else "guest_quiz"
+    return f"{prefix}_{resource.pk}_{level}_{mode}"
+
+
 def quiz_start(request, slug, level, mode):
     """GET — Renderiza el formulario de quiz con preguntas aleatorias."""
     resource = get_object_or_404(Resource, slug=slug, is_published=True)
@@ -52,7 +59,7 @@ def quiz_start(request, slug, level, mode):
         return HttpResponseBadRequest("Nivel o modo inválido.")
 
     # Verificar bloqueo para evaluación
-    if mode == "evaluacion":
+    if mode == "evaluacion" and request.user.is_authenticated:
         info = get_attempts_info(request.user, resource, level)
         if info["passed"]:
             return TemplateResponse(
@@ -76,7 +83,7 @@ def quiz_start(request, slug, level, mode):
         )
 
     # Guardar IDs en session para validar en submit
-    session_key = f"quiz_{resource.pk}_{level}_{mode}"
+    session_key = _quiz_session_key(request, resource, level, mode)
     request.session[session_key] = [q.pk for q in questions]
 
     total = QUESTIONS_PER_LEVEL.get(level, 5)
@@ -96,7 +103,14 @@ def quiz_start(request, slug, level, mode):
     )
 
 
-@login_required
+def _guest_quiz_feedback(resource, level, mode, answers_dict):
+    questions = Question.objects.filter(
+        resource=resource, level=level, status="publicada", scope="",
+    ).filter(Q(mode=mode) | Q(mode="ambas"))
+    threshold = get_quiz_config(resource).pass_threshold if mode == "evaluacion" else None
+    return grade_guest_choices(questions, answers_dict, threshold)
+
+
 @require_POST
 def quiz_submit(request, slug, level, mode):
     """POST (HTMX) — Valida respuestas y retorna resultados con feedback."""
@@ -107,7 +121,7 @@ def quiz_submit(request, slug, level, mode):
         return HttpResponseBadRequest("Nivel o modo inválido.")
 
     # Recuperar preguntas de la session
-    session_key = f"quiz_{resource.pk}_{level}_{mode}"
+    session_key = _quiz_session_key(request, resource, level, mode)
     question_ids = request.session.get(session_key, [])
 
     if not question_ids:
@@ -117,10 +131,21 @@ def quiz_submit(request, slug, level, mode):
     answers_dict = {}
     for q_id in question_ids:
         choice_id = request.POST.get(f"question_{q_id}")
-        if choice_id:
-            answers_dict[int(q_id)] = int(choice_id)
-        else:
-            answers_dict[int(q_id)] = None
+        try:
+            answers_dict[int(q_id)] = int(choice_id) if choice_id else None
+        except ValueError:
+            return HttpResponseBadRequest("Alternativa inválida.")
+
+    if not request.user.is_authenticated:
+        try:
+            attempt, results = _guest_quiz_feedback(resource, level, mode, answers_dict)
+        except ValueError as exc:
+            return HttpResponseBadRequest(str(exc))
+        request.session.pop(session_key, None)
+        return TemplateResponse(request, "includes/quiz_results.html", {
+            "resource": resource, "attempt": attempt, "results": results,
+            "level": level, "mode": mode, "guest": True,
+        })
 
     try:
         attempt = submit_quiz(request.user, resource, level, mode, answers_dict)
@@ -176,16 +201,13 @@ def quiz_submit(request, slug, level, mode):
     )
 
 
-@login_required
 def quiz_status(request, slug):
     """GET (HTMX) — Retorna el panel de estado de niveles 1/2/3."""
     resource = get_object_or_404(Resource, slug=slug, is_published=True)
-    mastery = get_resource_mastery(request.user, resource)
-
     return TemplateResponse(
         request,
         "includes/quiz_section.html",
-        _quiz_section_context(request.user, resource) | {"mastery": mastery},
+        _quiz_section_context(request.user, resource),
     )
 
 
@@ -266,7 +288,6 @@ def _get_active_topic(slug):
     return get_object_or_404(Topic, slug=slug, is_active=True)
 
 
-@login_required
 def topic_exam_start(request, slug):
     """GET (HTMX) — Renderiza el formulario de la evaluación final del tema."""
     topic = _get_active_topic(slug)
@@ -279,7 +300,8 @@ def topic_exam_start(request, slug):
             {"topic": topic},
         )
 
-    request.session[f"topic_exam_{topic.pk}"] = [q.pk for q in questions]
+    prefix = "topic_exam" if request.user.is_authenticated else "guest_topic_exam"
+    request.session[f"{prefix}_{topic.pk}"] = [q.pk for q in questions]
 
     return TemplateResponse(
         request,
@@ -288,13 +310,13 @@ def topic_exam_start(request, slug):
     )
 
 
-@login_required
 @require_POST
 def topic_exam_submit(request, slug):
     """POST (HTMX) — Califica la evaluación final del tema y muestra resultados."""
     topic = _get_active_topic(slug)
 
-    session_key = f"topic_exam_{topic.pk}"
+    prefix = "topic_exam" if request.user.is_authenticated else "guest_topic_exam"
+    session_key = f"{prefix}_{topic.pk}"
     question_ids = request.session.get(session_key, [])
     if not question_ids:
         return HttpResponseBadRequest("No hay evaluación activa para enviar.")
@@ -302,7 +324,20 @@ def topic_exam_submit(request, slug):
     answers_dict = {}
     for q_id in question_ids:
         choice_id = request.POST.get(f"question_{q_id}")
-        answers_dict[int(q_id)] = int(choice_id) if choice_id else None
+        try:
+            answers_dict[int(q_id)] = int(choice_id) if choice_id else None
+        except ValueError:
+            return HttpResponseBadRequest("Alternativa inválida.")
+
+    if not request.user.is_authenticated:
+        try:
+            attempt, results = grade_guest_topic_exam(topic, answers_dict)
+        except ValueError as exc:
+            return HttpResponseBadRequest(str(exc))
+        request.session.pop(session_key, None)
+        return TemplateResponse(request, "includes/topic_exam_results.html", {
+            "topic": topic, "attempt": attempt, "results": results, "guest": True,
+        })
 
     attempt, results = submit_topic_exam(request.user, topic, answers_dict)
     request.session.pop(session_key, None)

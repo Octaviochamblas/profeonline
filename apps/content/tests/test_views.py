@@ -57,7 +57,7 @@ class ResourceDetailViewTests(TestCase):
             password="testpass123",
         )
 
-    def test_anonymous_user_sees_public_theory_and_video_without_student_features(self):
+    def test_anonymous_user_sees_public_study_content_and_quizzes(self):
         response = self.client.get(
             reverse("content:resource_detail", args=[self.published_resource.slug])
         )
@@ -65,19 +65,42 @@ class ResourceDetailViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.published_resource.title)
         self.assertContains(response, self.published_resource.description)
-        self.assertContains(response, "Practica y registra tu progreso")
+        self.assertNotContains(response, "Practica y registra tu progreso")
         self.assertContains(response, reverse("content:subject_detail", args=[self.subject.slug]))
         self.assertContains(response, reverse("content:topic_detail", args=[self.topic.slug]))
         self.assertContains(response, reverse("content:level_detail", args=[self.level.slug]))
         self.assertContains(response, reverse("login"))
         self.assertContains(response, reverse("register"))
         self.assertContains(response, "youtube-nocookie.com/embed/dQw4w9WgXcQ")
-        self.assertNotContains(response, "Descargar recurso")
+        self.assertContains(response, "Descargar recurso")
         self.assertContains(response, self.published_resource.content)
         self.assertContains(response, "Siguiente Recurso")
         self.assertContains(response, "EducationalOrganization")
         self.assertContains(response, '"@type": "VideoObject"')
-        self.assertNotContains(response, "Practica y evalúa tu aprendizaje")
+        self.assertContains(response, "Practica y evalúa tu aprendizaje")
+
+    def test_public_attachment_is_downloadable_without_login(self):
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
+            self.published_resource.file.save("guia.pdf", SimpleUploadedFile(
+                "guia.pdf", b"%PDF-1.4 test", content_type="application/pdf"
+            ))
+            url = reverse("content:resource_detail", args=[self.published_resource.slug]) + "?asset=file"
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("attachment", response["Content-Disposition"])
+            self.assertEqual(b"".join(response.streaming_content), b"%PDF-1.4 test")
+            response.close()
+        draft_url = reverse("content:resource_detail", args=[self.draft_resource.slug]) + "?asset=file"
+        self.assertEqual(self.client.get(draft_url).status_code, 404)
+
+    def test_public_reading_checkpoints_are_available_without_login(self):
+        self.published_resource.reading_checkpoints = [{"question": "Comprueba el concepto"}]
+        self.published_resource.save(update_fields=["reading_checkpoints"])
+        response = self.client.get(reverse("content:resource_detail", args=[self.published_resource.slug]))
+        self.assertContains(response, 'id="resource-reading-checkpoints"')
+        self.assertContains(response, "Comprueba el concepto")
 
     def test_authenticated_user_can_see_published_resource(self):
         user = User.objects.create_user(username="student2", password="testpass123")

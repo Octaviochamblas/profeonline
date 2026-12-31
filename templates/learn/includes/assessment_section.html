@@ -1,13 +1,13 @@
 {% load static %}
 <div class="assessment-panel">
-    <div class="assessment-panel__header">
+    {% if user.is_authenticated %}<div class="assessment-panel__header">
         <span class="assessment-panel__stars" aria-label="Estrellas de dominio: {{ mastery.stars }} de 3">
             {% for i in "123" %}{% if forloop.counter <= mastery.stars %}★{% else %}☆{% endif %}{% endfor %}
         </span>
         <span class="assessment-panel__label">
             {% if mastery.stars == 3 %}Dominado{% else %}{{ mastery.stars }}/3 niveles aprobados{% endif %}
         </span>
-    </div>
+    </div>{% else %}<p>Autoevaluación libre. Crea una cuenta si quieres guardar tus resultados.</p>{% endif %}
 
     <div class="assessment-panel__levels">
         {% for level, info in mastery.levels_info.items %}
@@ -17,11 +17,11 @@
                 <span class="assessment-level__name">{% if level == 1 %}Definición{% elif level == 2 %}Ejercicios simples{% else %}Problemas de aplicación{% endif %}</span>
             </div>
 
-            <div class="assessment-level__attempts" aria-label="{{ info.used }} de 3 intentos usados">
+            {% if user.is_authenticated %}<div class="assessment-level__attempts" aria-label="{{ info.used }} de 3 intentos usados">
                 {% for i in "123" %}
                     <span class="assessment-level__dot{% if forloop.counter <= info.used %} assessment-level__dot--used{% endif %}"></span>
                 {% endfor %}
-            </div>
+            </div>{% endif %}
 
             {% if info.passed %}
                 <span class="assessment-level__badge" title="Aprobado">✓</span>

@@ -3,6 +3,7 @@ from django.db.models import Case, DateTimeField, F, Q, When
 from django.urls import reverse
 
 from apps.content.models import Area, KnowledgeNode, Level, NodeContent, Resource, Subject, Topic
+from apps.content.models.learning_guide import LearningGuide
 
 
 class AreaSitemap(Sitemap):
@@ -66,6 +67,20 @@ class TopicSitemap(Sitemap):
 
     def location(self, item):
         return reverse("content:topic_detail", kwargs={"slug": item.slug})
+
+
+class LearningGuideSitemap(Sitemap):
+    def items(self):
+        return LearningGuide.objects.filter(
+            status="publicada", visibility="publica", topic__is_active=True,
+            topic__structured_bank_enabled=True,
+        ).exclude(slug__isnull=True).exclude(slug="").only("slug", "updated_at")
+
+    def location(self, item):
+        return reverse("content:learning_guide_detail", kwargs={"slug": item.slug})
+
+    def lastmod(self, item):
+        return item.updated_at
 
 
 class KnowledgeNodeSitemap(Sitemap):
